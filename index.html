@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>家計簿</title>
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="家計簿">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#c8a96e">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500&family=DM+Mono:wght@300;400&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg: #f5f2ee;
+    --card: #ffffff;
+    --accent: #c8a96e;
+    --text: #2a2520;
+    --muted: #9a9088;
+    --checked: #d4c4a8;
+    --danger: #c47a5a;
+    --good: #6a9e7f;
+    --border: #e8e2da;
+  }
+
+  body {
+    font-family: 'Noto Sans JP', sans-serif;
+    background: var(--bg);
+    min-height: 100vh;
+    padding: 24px 16px 48px;
+    color: var(--text);
+  }
+
+  .container { max-width: 420px; margin: 0 auto; }
+
+  /* Header */
+  .header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 28px;
+  }
+
+  .month-label {
+    font-size: 36px;
+    font-weight: 300;
+    letter-spacing: -0.5px;
+  }
+
+  .month-label span {
+    font-size: 16px;
+    color: var(--muted);
+    margin-left: 4px;
+  }
+
+  .date-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.5px;
+  }
+
+  /* Summary Card */
+  .summary {
+    background: var(--text);
+    color: white;
+    border-radius: 20px;
+    padding: 24px;
+    margin-bottom: 24px;
+  }
+
+  .summary-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+
+  .summary-row:last-child { margin-bottom: 0; }
+
+  .summary-label {
+    font-size: 12px;
+    opacity: 0.6;
+    letter-spacing: 0.5px;
+  }
+
+  .summary-amount {
+    font-family: 'DM Mono', monospace;
+    font-size: 22px;
+    font-weight: 400;
+    letter-spacing: -0.5px;
+  }
+
+  .summary-amount.income { color: #a8d4b8; }
+  .summary-amount.expense { color: #f0b89a; }
+
+  .divider {
+    height: 1px;
+    background: rgba(255,255,255,0.15);
+    margin: 16px 0;
+  }
+
+  .balance-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .balance-label { font-size: 13px; opacity: 0.8; }
+
+  .balance-amount {
+    font-family: 'DM Mono', monospace;
+    font-size: 28px;
+    font-weight: 400;
+  }
+
+  .balance-amount.positive { color: #a8d4b8; }
+  .balance-amount.negative { color: #f0b89a; }
+
+  /* Progress bar */
+  .progress-wrap {
+    margin-top: 14px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 99px;
+    height: 4px;
+    overflow: hidden;
+  }
+
+  .progress-bar {
+    height: 100%;
+    border-radius: 99px;
+    background: var(--accent);
+    transition: width 0.4s ease;
+  }
+
+  .progress-bar.over { background: #f0b89a; }
+
+  /* Section */
+  .section { margin-bottom: 20px; }
+
+  .section-title {
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    padding-left: 4px;
+  }
+
+  /* Item */
+  .item {
+    background: var(--card);
+    border-radius: 14px;
+    padding: 14px 16px;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    border: 1.5px solid transparent;
+    user-select: none;
+  }
+
+  .item:active { transform: scale(0.98); }
+
+  .item.checked {
+    background: #f9f7f4;
+    border-color: var(--border);
+  }
+
+  .checkbox {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 2px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: all 0.2s ease;
+  }
+
+  .item.checked .checkbox {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .checkmark {
+    width: 10px;
+    height: 7px;
+    border-left: 2px solid white;
+    border-bottom: 2px solid white;
+    transform: rotate(-45deg) translateY(-1px);
+    display: none;
+  }
+
+  .item.checked .checkmark { display: block; }
+
+  .item-name {
+    flex: 1;
+    font-size: 14px;
+    font-weight: 400;
+    transition: color 0.2s;
+  }
+
+  .item.checked .item-name {
+    color: var(--muted);
+    text-decoration: line-through;
+    text-decoration-color: var(--checked);
+  }
+
+  .item-amount {
+    font-family: 'DM Mono', monospace;
+    font-size: 14px;
+    font-weight: 400;
+    transition: color 0.2s;
+  }
+
+  .item.checked .item-amount { color: var(--muted); }
+
+  .item-amount.income-amt { color: var(--good); }
+
+  /* Add button */
+  .add-section {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .add-input {
+    flex: 1;
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-family: 'Noto Sans JP', sans-serif;
+    font-size: 13px;
+    background: var(--card);
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .add-input:focus { border-color: var(--accent); }
+
+  .add-input::placeholder { color: var(--muted); }
+
+  .add-amount {
+    width: 110px;
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    background: var(--card);
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .add-amount:focus { border-color: var(--accent); }
+
+  .add-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: var(--accent);
+    border: none;
+    color: white;
+    font-size: 20px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: opacity 0.2s;
+  }
+
+  .add-btn:active { opacity: 0.8; }
+
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateX(-50%) translateY(16px); }
+    to { opacity: 1; transform: translateX(-50%) translateY(0); }
+  }
+
+
+  .item-add {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: none;
+    background: var(--accent);
+    color: white;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: opacity 0.2s, transform 0.2s;
+  }
+
+  .item-add:active {
+    opacity: 0.8;
+    transform: scale(0.94);
+  }
+
+
+  /* Amount modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(42,37,32,0.28);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    z-index: 1000;
+    padding: 20px;
+  }
+
+  .amount-modal {
+    width: 100%;
+    max-width: 380px;
+    background: var(--card);
+    border-radius: 20px;
+    padding: 18px;
+    box-shadow: 0 12px 36px rgba(0,0,0,0.18);
+    animation: modalUp 0.2s ease;
+  }
+
+  @keyframes modalUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .modal-title {
+    font-size: 14px;
+    font-weight: 500;
+    margin-bottom: 10px;
+  }
+
+  .modal-input {
+    width: 100%;
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-family: 'DM Mono', monospace;
+    font-size: 18px;
+    color: var(--text);
+    outline: none;
+    margin-bottom: 12px;
+  }
+
+  .modal-input:focus { border-color: var(--accent); }
+
+  .modal-actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  .modal-btn {
+    flex: 1;
+    border: none;
+    border-radius: 12px;
+    padding: 11px 10px;
+    font-family: 'Noto Sans JP', sans-serif;
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .modal-btn.primary {
+    background: var(--accent);
+    color: white;
+  }
+
+  .modal-btn.secondary {
+    background: #f5f2ee;
+    color: var(--text);
+  }
+
+  .modal-btn.close {
+    flex: 0 0 42px;
+    background: #f5f2ee;
+    color: var(--muted);
+  }
+
+  /* Delete */
+  .item-delete {
+    font-size: 16px;
+    color: var(--border);
+    padding: 2px 4px;
+    transition: color 0.2s;
+    flex-shrink: 0;
+  }
+
+  .item:hover .item-delete { color: #ccc; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div class="month-label" id="monthLabel">4<span>月</span></div>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <button id="prevMonthBtn" onclick="prevMonth()" style="background:transparent;border:none;color:var(--muted);font-size:11px;cursor:pointer;font-family:'Noto Sans JP',sans-serif;padding:4px 2px;">← 前月</button>
+      <div class="date-label" id="dateLabel"></div>
+      <button id="nextMonthBtn" onclick="nextMonth()" style="background:var(--accent);border:none;border-radius:8px;color:white;font-size:11px;padding:4px 10px;cursor:pointer;font-family:'Noto Sans JP',sans-serif;">翌月へ →</button>
+    </div>
+  </div>
+
+  <!-- 先月比 -->
+  <div id="compareBar" style="display:none;background:white;border-radius:14px;padding:14px 18px;margin-bottom:16px;font-size:12px;">
+    <div style="color:var(--muted);font-size:11px;letter-spacing:0.5px;margin-bottom:10px;">先月比</div>
+    <div style="display:flex;justify-content:space-between;">
+      <div>収入 <span id="cmpIncome" style="font-family:'DM Mono',monospace;font-weight:500;"></span></div>
+      <div>支出 <span id="cmpExpense" style="font-family:'DM Mono',monospace;font-weight:500;"></span></div>
+      <div>残り <span id="cmpBalance" style="font-family:'DM Mono',monospace;font-weight:500;"></span></div>
+    </div>
+  </div>
+
+  <div class="summary">
+    <div class="summary-row">
+      <span class="summary-label">収入</span>
+      <span class="summary-amount income" id="totalIncome">¥0</span>
+    </div>
+    <div class="summary-row">
+      <span class="summary-label">支払済み</span>
+      <span class="summary-amount expense" id="totalExpense">¥0</span>
+    </div>
+    <div class="divider"></div>
+    <div class="balance-row">
+      <span class="balance-label">残り</span>
+      <span class="balance-amount" id="balance">¥0</span>
+    </div>
+    <div class="progress-wrap">
+      <div class="progress-bar" id="progressBar" style="width:0%"></div>
+    </div>
+  </div>
+
+  <!-- 固定費 -->
+  <div class="section">
+    <div class="section-title">固定費</div>
+    <div id="fixedList"></div>
+    <div class="add-section">
+      <input class="add-input" id="fixedName" placeholder="新しい項目名" />
+      <input class="add-amount" id="fixedAmount" placeholder="初期金額" type="number" />
+      <button class="add-btn" onclick="addItem('fixed')">+</button>
+    </div>
+  </div>
+
+  <!-- 変動費 -->
+  <div class="section">
+    <div class="section-title">変動費</div>
+    <div id="variableList"></div>
+    <datalist id="variableOptions">
+      <option value="食費"></option>
+      <option value="日用品"></option>
+      <option value="交通費"></option>
+      <option value="美容"></option>
+      <option value="医療"></option>
+      <option value="服"></option>
+      <option value="趣味"></option>
+      <option value="交際費"></option>
+    </datalist>
+    <div class="add-section">
+      <input class="add-input" id="variableName" placeholder="新しい項目名" />
+      <input class="add-amount" id="variableAmount" placeholder="初期金額" type="number" />
+      <button class="add-btn" onclick="addItem('variable')">+</button>
+    </div>
+  </div>
+
+  <!-- 収入 -->
+  <div class="section">
+    <div class="section-title">収入</div>
+    <div id="incomeList"></div>
+    <datalist id="incomeOptions">
+      <option value="給与"></option>
+      <option value="交通費支給"></option>
+      <option value="副収入"></option>
+      <option value="ボーナス"></option>
+      <option value="臨時収入"></option>
+    </datalist>
+    <div class="add-section">
+      <input class="add-input" id="incomeName" placeholder="項目名" list="incomeOptions" />
+      <input class="add-amount" id="incomeAmount" placeholder="金額" type="number" />
+      <button class="add-btn" onclick="addItem('income')">+</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // 月管理システム
+  const DEFAULT_FIXED = [
+    { id:1, name:'家賃', amount:0, checked:false },
+    { id:2, name:'光熱費', amount:0, checked:false },
+    { id:3, name:'通信費', amount:0, checked:false },
+    { id:4, name:'クレジットカード', amount:0, checked:false },
+    { id:5, name:'サブスク', amount:0, checked:false },
+    { id:6, name:'保険', amount:0, checked:false },
+    { id:7, name:'ローン', amount:0, checked:false },
+  ];
+  const DEFAULT_VARIABLE_NAMES = ['食費','日用品','交通費','美容','医療','服','趣味','交際費'];
+  const DEFAULT_INCOMES = [
+    { id:1, name:'給与', amount:0, checked:false },
+    { id:2, name:'交通費支給', amount:0, checked:false },
+    { id:3, name:'副収入', amount:0, checked:false },
+  ];
+
+  const now = new Date();
+
+  let months = [
+    {
+      year: now.getFullYear(), month: now.getMonth() + 1,
+      fixed: JSON.parse(JSON.stringify(DEFAULT_FIXED)),
+      variable: [
+        { id:8, name:'食費', amount:0, checked:false },
+        { id:9, name:'日用品', amount:0, checked:false },
+        { id:10, name:'交通費', amount:0, checked:false },
+        { id:11, name: amount:0, checked:false },
+        { id:12, name:'美容', amount:0, checked:false },
+        { id:13, name:'医療', amount:0, checked:false },
+        { id:14, name:'服', amount:0, checked:false },
+        { id:15, name:'趣味', amount:0, checked:false },
+        { id:16, name:'交際費', amount:0, checked:false },
+      ],
+      incomes: JSON.parse(JSON.stringify(DEFAULT_INCOMES)),
+    }
+  ];
+
+  let currentMonthIdx = 0;
+  let nextId = 100;
+
+  // データ保存（同じブラウザ内に保存）
+  const STORAGE_KEY = 'kakeibo_final_release_v1';
+
+  function getMaxId() {
+    return months.reduce((max, m) => {
+      const all = [...m.fixed, ...m.variable, ...m.incomes];
+      const monthMax = all.reduce((innerMax, item) => Math.max(innerMax, Number(item.id) || 0), 0);
+      return Math.max(max, monthMax);
+    }, 0);
+  }
+
+  function loadData() {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (!saved) return;
+
+    try {
+      const parsed = JSON.parse(saved);
+
+      // 今後の拡張に備えて、旧形式（配列だけ保存）にも対応
+      if (Array.isArray(parsed)) {
+        months = parsed;
+        currentMonthIdx = months.length - 1;
+      } else if (parsed && Array.isArray(parsed.months)) {
+        months = parsed.months;
+        currentMonthIdx = Number.isInteger(parsed.currentMonthIdx) ? parsed.currentMonthIdx : months.length - 1;
+        nextId = Number.isInteger(parsed.nextId) ? parsed.nextId : 100;
+      }
+
+      if (currentMonthIdx < 0 || currentMonthIdx >= months.length) currentMonthIdx = months.length - 1;
+      nextId = Math.max(nextId, getMaxId() + 1);
+    } catch (error) {
+      console.warn('保存データの読み込みに失敗しました', error);
+    }
+  }
+
+  function saveData() {
+    const payload = { months, currentMonthIdx, nextId };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  }
+
+  loadData();
+
+  function getCurrentData() { return months[currentMonthIdx]; }
+  Object.defineProperty(window, 'data', { get: () => getCurrentData() });
+
+  function ensureDefaultLists() {
+    const d = getCurrentData();
+    if (!d.fixed || d.fixed.length === 0) {
+      d.fixed = JSON.parse(JSON.stringify(DEFAULT_FIXED));
+    }
+    if (!d.variable || d.variable.length === 0) {
+      d.variable = DEFAULT_VARIABLE_NAMES.map((name, idx) => ({ id: 1000 + idx, name, amount: 0, checked: false }));
+    }
+    if (!d.incomes || d.incomes.length === 0) {
+      d.incomes = JSON.parse(JSON.stringify(DEFAULT_INCOMES));
+    }
+    d.fixed.sort((a, b) => {
+      if (a.name === '家賃') return -1;
+      if (b.name === '家賃') return 1;
+      return 0;
+    });
+  }
+
+
+  function updateHeader() {
+    const d = getCurrentData();
+    document.getElementById('monthLabel').innerHTML = `${d.month}<span>月</span>`;
+    document.getElementById('dateLabel').textContent = `${d.year}.${String(d.month).padStart(2,'0')}`;
+
+    const prevBtn = document.getElementById('prevMonthBtn');
+    if (prevBtn) {
+      const disabled = currentMonthIdx === 0;
+      prevBtn.style.opacity = disabled ? '0.3' : '1';
+      prevBtn.style.pointerEvents = disabled ? 'none' : 'auto';
+    }
+  }
+
+  function prevMonth() {
+    if (currentMonthIdx === 0) return;
+    currentMonthIdx--;
+    updateHeader();
+    updateCompare();
+    render();
+  }
+
+  function nextMonth() {
+    // すでに作成済みの翌月がある場合は、その月へ移動する
+    if (currentMonthIdx < months.length - 1) {
+      currentMonthIdx++;
+      updateHeader();
+      updateCompare();
+      render();
+      return;
+    }
+
+    const cur = getCurrentData();
+    // 翌月データ作成
+    let nm = cur.month + 1, ny = cur.year;
+    if (nm > 12) { nm = 1; ny++; }
+
+    // 固定費：金額引き継ぎ・チェックリセット
+    const newFixed = cur.fixed.map(i => ({ ...i, checked: false })).sort((a,b) => a.name === '家賃' ? -1 : b.name === '家賃' ? 1 : 0);
+    // 変動費：項目引き継ぎ・金額0にリセット
+    const newVariable = cur.variable.map(i => ({ ...i, amount: 0, checked: false }));
+    // 収入：引き継ぎ
+    const newIncomes = cur.incomes.map(i => ({ ...i, checked: false }));
+
+    months.push({ year: ny, month: nm, fixed: newFixed, variable: newVariable, incomes: newIncomes });
+    currentMonthIdx = months.length - 1;
+    updateHeader();
+    updateCompare();
+    render();
+  }
+
+  function updateCompare() {
+    const bar = document.getElementById('compareBar');
+    if (currentMonthIdx === 0) { bar.style.display = 'none'; return; }
+    bar.style.display = 'block';
+    const cur = getCurrentData();
+    const prev = months[currentMonthIdx - 1];
+
+    const calcSummary = (d) => {
+      const totalIncome = d.incomes.reduce((s,i) => s + i.amount, 0);
+      const paidFixed = d.fixed.filter(i => i.checked).reduce((s,i) => s + i.amount, 0);
+      const totalVariable = d.variable.reduce((s,i) => s + i.amount, 0);
+      const paid = paidFixed + totalVariable;
+      return { income: totalIncome, paid, balance: totalIncome - paid };
+    };
+
+    const c = calcSummary(cur), p = calcSummary(prev);
+
+    const diff = (val) => {
+      const sign = val >= 0 ? '+' : '-';
+      const color = val >= 0 ? '#6a9e7f' : '#c47a5a';
+      return `<span style="color:${color}">${sign}¥${Math.abs(val).toLocaleString()}</span>`;
+    };
+
+    document.getElementById('cmpIncome').innerHTML = diff(c.income - p.income);
+    document.getElementById('cmpExpense').innerHTML = diff(c.paid - p.paid);
+    document.getElementById('cmpBalance').innerHTML = diff(c.balance - p.balance);
+  }
+
+  ensureDefaultLists();
+  updateHeader();
+  updateCompare();
+
+  function fmt(n) {
+    return '¥' + Math.abs(n).toLocaleString();
+  }
+
+
+  function sortFixedItems() {
+    const d = getCurrentData();
+    if (!d || !d.fixed) return;
+    d.fixed.sort((a, b) => {
+      if (a.name === '家賃') return -1;
+      if (b.name === '家賃') return 1;
+      return 0;
+    });
+  }
+
+  function renderItems(listId, arr, type) {
+    const list = document.getElementById(listId);
+    list.innerHTML = '';
+    const isVariable = type === 'variable';
+    arr.forEach(item => {
+      const div = document.createElement('div');
+      div.className = 'item' + (!isVariable && item.checked ? ' checked' : '');
+      div.innerHTML = isVariable ? `
+        <div class="item-name">${item.name}</div>
+        <div class="item-amount" onclick="editExpenseAmount(${item.id},'${type}',event)" style="cursor:pointer;border-bottom:1px dashed #9a9088;padding-bottom:1px;" title="タップして金額を修正">${item.amount ? fmt(item.amount) : '—'}</div>
+        <button type="button" class="item-add" onclick="showAddAmountModal(${item.id}, event)" title="金額を追加">＋</button>
+        <div class="item-delete" onclick="deleteItem('${type}',${item.id},event)">×</div>
+      ` : `
+        <div class="checkbox" onclick="toggleFixedOrIncome('${type}',${item.id},event)"><div class="checkmark"></div></div>
+        <div class="item-name" onclick="toggleFixedOrIncome('${type}',${item.id},event)">${item.name}</div>
+        <div class="item-amount" onclick="editExpenseAmount(${item.id},'${type}',event)" style="cursor:pointer;border-bottom:1px dashed #9a9088;padding-bottom:1px;" title="タップして金額を修正">${item.amount ? fmt(item.amount) : '—'}</div>
+        <div class="item-delete" onclick="deleteItem('${type}',${item.id},event)">×</div>
+      `;
+      list.appendChild(div);
+    });
+  }
+
+  function toggleFixedOrIncome(type, id, e) {
+    e.stopPropagation();
+    if (type !== 'fixed') return;
+    const item = data.fixed.find(i => i.id === id);
+    if (!item) return;
+    item.checked = !item.checked;
+    render();
+  }
+
+  function showAddAmountModal(id, e) {
+    e.stopPropagation();
+    const item = data.variable.find(i => i.id === id);
+    if (!item) return;
+
+    const old = document.getElementById('amountModal');
+    if (old) old.remove();
+
+    const modal = document.createElement('div');
+    modal.id = 'amountModal';
+    modal.className = 'modal-backdrop';
+    modal.innerHTML = `
+      <div class="amount-modal" onclick="event.stopPropagation()">
+        <div class="modal-title">「${item.name}」に追加する金額</div>
+        <input id="amountModalInput" class="modal-input" type="number" inputmode="numeric" placeholder="例：1200">
+        <div class="modal-actions">
+          <button type="button" class="modal-btn primary" onclick="applyVariableAmount(${id}, 'merge')">合算する</button>
+          <button type="button" class="modal-btn secondary" onclick="applyVariableAmount(${id}, 'separate')">別で追加</button>
+          <button type="button" class="modal-btn close" onclick="closeAmountModal()">×</button>
+        </div>
+      </div>
+    `;
+    modal.onclick = closeAmountModal;
+    document.body.appendChild(modal);
+
+    const input = document.getElementById('amountModalInput');
+    input.focus();
+    input.addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') applyVariableAmount(id, 'merge');
+      if (ev.key === 'Escape') closeAmountModal();
+    });
+  }
+
+  function closeAmountModal() {
+    const modal = document.getElementById('amountModal');
+    if (modal) modal.remove();
+  }
+
+  function applyVariableAmount(id, mode) {
+    const item = data.variable.find(i => i.id === id);
+    const input = document.getElementById('amountModalInput');
+    if (!item || !input) return;
+
+    const amount = parseInt(String(input.value).replace(/[^\d-]/g, ''), 10);
+    if (!amount || amount < 0) return;
+
+    if (mode === 'merge') {
+      item.amount += amount;
+    } else {
+      data.variable.push({ id: nextId++, name: item.name, amount, checked: false });
+    }
+
+    closeAmountModal();
+    render();
+  }
+
+  function editExpenseAmount(id, type, e) {
+    e.stopPropagation();
+    const arr = type === 'fixed' ? data.fixed : (type === 'income' ? data.incomes : data.variable);
+    const item = arr.find(i => i.id === id);
+    if (!item) return;
+    const el = e.target;
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.value = item.amount;
+    input.style.cssText = 'width:100px;font-family:"DM Mono",monospace;font-size:14px;color:#2a2520;border:none;border-bottom:1.5px solid #c8a96e;background:transparent;outline:none;text-align:right;';
+    el.replaceWith(input);
+    input.focus();
+    input.select();
+    const done = () => { item.amount = parseInt(input.value) || 0; render(); };
+    input.addEventListener('blur', done);
+    input.addEventListener('keydown', ev => { if(ev.key === 'Enter') input.blur(); });
+  }
+
+  function render() {
+    ensureDefaultLists();
+    sortFixedItems();
+    renderItems('fixedList', data.fixed, 'fixed');
+    renderItems('variableList', data.variable, 'variable');
+
+    // Incomes（チェックなし・金額タップで編集可能）
+    const incList = document.getElementById('incomeList');
+    incList.innerHTML = '';
+    data.incomes.forEach(item => {
+      const div = document.createElement('div');
+      div.className = 'item';
+      div.style.cursor = 'default';
+      div.innerHTML = `
+        <div class="item-name">${item.name}</div>
+        <div class="item-amount income-amt" 
+             onclick="editAmount(${item.id}, event)" 
+             style="cursor:pointer;border-bottom:1px dashed #6a9e7f;padding-bottom:1px;"
+             title="タップして編集">
+          ${item.amount ? fmt(item.amount) : '—'}
+        </div>
+        <div class="item-delete" onclick="deleteItem('income',${item.id},event)">×</div>
+      `;
+      incList.appendChild(div);
+    });
+
+    // Summary: 収入 − 固定費（支払済み） − 変動費（全額自動反映）= 残り
+    const totalIncome = data.incomes.reduce((s,i) => s + i.amount, 0);
+    const paidFixed = data.fixed.filter(i => i.checked).reduce((s,i) => s + i.amount, 0);
+    const totalVariable = data.variable.reduce((s,i) => s + i.amount, 0);
+    const paidExpense = paidFixed + totalVariable;
+    const balance = totalIncome - paidExpense;
+
+    document.getElementById('totalIncome').textContent = fmt(totalIncome);
+    document.getElementById('totalExpense').textContent = fmt(paidExpense);
+
+    const balEl = document.getElementById('balance');
+    balEl.textContent = (balance >= 0 ? '' : '-') + fmt(balance);
+    balEl.className = 'balance-amount ' + (balance >= 0 ? 'positive' : 'negative');
+
+    const pct = totalIncome > 0 ? Math.max(0, Math.min(100, balance / totalIncome * 100)) : 0;
+    const bar = document.getElementById('progressBar');
+    bar.style.width = pct + '%';
+    bar.className = 'progress-bar' + (pct <= 20 ? ' over' : '');
+    updateCompare();
+    saveData();
+  }
+
+  function editAmount(id, e) {
+    e.stopPropagation();
+    const item = data.incomes.find(i => i.id === id);
+    if (!item) return;
+    const el = e.target;
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.value = item.amount;
+    input.style.cssText = 'width:100px;font-family:"DM Mono",monospace;font-size:14px;color:#6a9e7f;border:none;border-bottom:1.5px solid #6a9e7f;background:transparent;outline:none;text-align:right;';
+    el.replaceWith(input);
+    input.focus();
+    input.select();
+    const done = () => {
+      const val = parseInt(input.value) || 0;
+      item.amount = val;
+      render();
+    };
+    input.addEventListener('blur', done);
+    input.addEventListener('keydown', ev => { if(ev.key === 'Enter') input.blur(); });
+  }
+
+  function addItem(type) {
+    const nameEl = document.getElementById(type + 'Name');
+    const amtEl = document.getElementById(type + 'Amount');
+    const name = nameEl.value.trim();
+    const amount = parseInt(amtEl.value) || 0;
+    if (!name) return;
+    const arr = type === 'income' ? data.incomes : (type === 'fixed' ? data.fixed : data.variable);
+    const existing = arr.find(i => i.name === name);
+
+    if (type === 'variable' || type === 'fixed') {
+      if (existing) {
+        alert(`「${name}」はすでにあります。金額を変えたい場合は、項目横の金額をタップしてください。`);
+        return;
+      }
+      arr.push({ id: nextId++, name, amount, checked: false });
+      nameEl.value = ''; amtEl.value = '';
+      render();
+      return;
+    }
+
+    if (existing) {
+      showMergeToast(existing, amount, type);
+    } else {
+      arr.push({ id: nextId++, name, amount, checked: false });
+      nameEl.value = ''; amtEl.value = '';
+      render();
+    }
+  }
+
+  function showMergeToast(existing, addAmount, type) {
+    const key = type;
+    const nameEl = document.getElementById(type + 'Name');
+    const amtEl = document.getElementById(type + 'Amount');
+
+    // 既存トーストを削除
+    const old = document.getElementById('mergeToast');
+    if (old) old.remove();
+
+    const toast = document.createElement('div');
+    toast.id = 'mergeToast';
+    toast.style.cssText = `
+      position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%);
+      background: #2a2520; color: white; border-radius: 16px;
+      padding: 16px 20px; width: calc(100% - 48px); max-width: 380px;
+      font-family: 'Noto Sans JP', sans-serif; font-size: 13px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.2); z-index: 999;
+      animation: slideUp 0.25s ease;
+    `;
+
+    const newTotal = existing.amount + addAmount;
+    toast.innerHTML = `
+      <div style="opacity:0.6;font-size:11px;letter-spacing:0.5px;margin-bottom:8px;">「${existing.name}」が既にあります</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <span style="opacity:0.8;">¥${existing.amount.toLocaleString()} + ¥${addAmount.toLocaleString()}</span>
+        <span style="font-family:'DM Mono',monospace;font-size:18px;color:#c8a96e;">¥${newTotal.toLocaleString()}</span>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button onclick="doMerge('${existing.id}',${addAmount},'${key}')" style="flex:1;background:#c8a96e;border:none;border-radius:10px;padding:10px;color:white;font-family:'Noto Sans JP',sans-serif;font-size:13px;cursor:pointer;">合算する</button>
+        <button onclick="doAdd('${key}','${existing.name.replace(/'/g,"\\'")}',${addAmount})" style="flex:1;background:rgba(255,255,255,0.1);border:none;border-radius:10px;padding:10px;color:white;font-family:'Noto Sans JP',sans-serif;font-size:13px;cursor:pointer;">別で追加</button>
+        <button onclick="document.getElementById('mergeToast').remove()" style="width:40px;background:rgba(255,255,255,0.1);border:none;border-radius:10px;padding:10px;color:white;font-size:16px;cursor:pointer;">✕</button>
+      </div>
+    `;
+    document.body.appendChild(toast);
+
+    // 入力欄をクリア
+    nameEl.value = ''; amtEl.value = '';
+  }
+
+  function doMerge(id, addAmount, key) {
+    const arr = key === 'income' ? data.incomes : (key === 'fixed' ? data.fixed : data.variable);
+    const item = arr.find(i => i.id == id);
+    if (item) item.amount += addAmount;
+    document.getElementById('mergeToast').remove();
+    render();
+  }
+
+  function doAdd(key, name, amount) {
+    const arr = key === 'income' ? data.incomes : (key === 'fixed' ? data.fixed : data.variable);
+    arr.push({ id: nextId++, name, amount, checked: false });
+    document.getElementById('mergeToast').remove();
+    render();
+  }
+
+  function deleteItem(type, id, e) {
+    e.stopPropagation();
+    if (type === 'fixed') data.fixed = data.fixed.filter(i => i.id !== id);
+    else if (type === 'variable') data.variable = data.variable.filter(i => i.id !== id);
+    else data.incomes = data.incomes.filter(i => i.id !== id);
+    render();
+  }
+
+  // Enter key
+  document.getElementById('fixedAmount').addEventListener('keydown', e => { if(e.key==='Enter') addItem('fixed'); });
+  document.getElementById('variableAmount').addEventListener('keydown', e => { if(e.key==='Enter') addItem('variable'); });
+  document.getElementById('incomeAmount').addEventListener('keydown', e => { if(e.key==='Enter') addItem('income'); });
+
+  render();
+</script>
+<script>
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./service-worker.js").catch(() => {});
+    });
+  }
+</script>
+</body>
+</html>
